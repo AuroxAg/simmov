@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ARX-1 · Simulador do Mecanismo de Capina (Quatro Barras)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#101318; --panel:#171b22; --panel2:#1d222b; --line:#2a303b; --line2:#39404d;
+  --tx:#e8e6df; --tx2:#9aa1ad; --tx3:#6b7280;
+  --crank:#e8734a; --coupler:#2fa98c; --rocker:#5b8dd6; --curve:#9d8df0;
+  --soil:#a08050; --ok:#7fc97f; --warn:#e8b64a; --bad:#e05c5c;
+  --mono:'IBM Plex Mono',monospace; --sans:'IBM Plex Sans',sans-serif; --disp:'Space Grotesk',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--tx);font-family:var(--sans);font-size:14px;line-height:1.5}
+.wrap{max-width:1280px;margin:0 auto;padding:20px 20px 48px}
+header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:18px}
+header h1{font-family:var(--disp);font-weight:600;font-size:20px;letter-spacing:.02em}
+header h1 span{color:var(--curve)}
+.status{display:flex;gap:14px;font-family:var(--mono);font-size:12px}
+.status b{font-weight:500}
+.ok{color:var(--ok)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+.grid{display:grid;grid-template-columns:300px 1fr;gap:18px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.panel h2{font-family:var(--disp);font-size:12px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--tx2);margin-bottom:12px}
+.ctl{margin-bottom:12px}
+.ctl label{display:flex;justify-content:space-between;font-size:12.5px;color:var(--tx2);margin-bottom:4px}
+.ctl label output{font-family:var(--mono);color:var(--tx);font-size:12.5px}
+.ctl input[type=range]{width:100%;accent-color:var(--curve);height:22px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.btn{font-family:var(--disp);font-size:13px;font-weight:500;color:var(--tx);background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:8px 12px;cursor:pointer;width:100%;margin-top:6px}
+.btn:hover{border-color:var(--curve)}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--curve);outline-offset:2px}
+.btn.primary{background:#2b2540;border-color:var(--curve)}
+select{width:100%;background:var(--panel2);color:var(--tx);border:1px solid var(--line2);border-radius:8px;padding:7px 10px;font-family:var(--sans);font-size:13px}
+.viewbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;position:relative}
+canvas{display:block;width:100%}
+.hud{position:absolute;top:10px;left:12px;font-family:var(--mono);font-size:11.5px;color:var(--tx2);line-height:1.7;pointer-events:none}
+.hud b{color:var(--tx);font-weight:500}
+.playbar{display:flex;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid var(--line);background:var(--panel)}
+.playbar .btn{width:auto;margin:0;padding:6px 14px}
+.playbar input[type=range]{flex:1;accent-color:var(--crank)}
+.playbar span{font-family:var(--mono);font-size:12px;color:var(--tx2);min-width:74px;text-align:right}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card .k{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--tx3);font-family:var(--disp)}
+.card .v{font-family:var(--mono);font-size:19px;margin-top:3px}
+.card .u{font-size:11.5px;color:var(--tx2);font-family:var(--mono)}
+.chartbox{margin-top:18px}
+.chartbox h2{font-family:var(--disp);font-size:12px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--tx2);margin-bottom:8px}
+.legend{display:flex;gap:16px;font-size:11.5px;color:var(--tx2);font-family:var(--mono);margin-top:6px;flex-wrap:wrap}
+.dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.note{font-size:12px;color:var(--tx3);margin-top:14px;line-height:1.6}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>ARX-1 · Simulador do mecanismo de capina <span>quatro barras</span></h1>
+  <div class="status">
+    <div>Grashof: <b id="stGrashof">—</b></div>
+    <div>μ mín: <b id="stMu">—</b></div>
+    <div>montagem: <b id="stAsm">—</b></div>
+  </div>
+</header>
+
+<div class="grid">
+  <div>
+    <div class="panel">
+      <h2>Geometria (mm)</h2>
+      <div class="ctl"><label>Manivela a — O2→A <output id="oA">65</output></label>
+        <input type="range" id="pA" min="15" max="150" step="1" value="65"></div>
+      <div class="ctl"><label>Barra fixa d — O2→O4 <output id="oD">242</output></label>
+        <input type="range" id="pD" min="60" max="500" step="1" value="242"></div>
+      <div class="ctl"><label>Acoplador c — A→B <output id="oC">203</output></label>
+        <input type="range" id="pC" min="60" max="500" step="1" value="203"></div>
+      <div class="ctl"><label>Balancim r — O4→B <output id="oR">242</output></label>
+        <input type="range" id="pR" min="60" max="500" step="1" value="242"></div>
+      <div class="ctl"><label>Extensão k — AP/AB <output id="oK">2.6</output></label>
+        <input type="range" id="pK" min="1.2" max="3.5" step="0.05" value="2.6"></div>
+      <div class="ctl"><label>Ramo de montagem</label>
+        <select id="pBranch"><option value="1" selected>Ramo 1</option><option value="2">Ramo 2 (invertido)</option></select></div>
+      <button class="btn" id="btnPreset">Restaurar projeto verificado</button>
+      <hr>
+      <h2>Operação</h2>
+      <div class="ctl"><label>Rotação da manivela <output id="oRpm">95 rpm</output></label>
+        <input type="range" id="pRpm" min="10" max="400" step="5" value="95"></div>
+      <div class="ctl"><label>Penetração no solo <output id="oDepth">25 mm</output></label>
+        <input type="range" id="pDepth" min="0" max="80" step="1" value="25"></div>
+      <hr>
+      <h2>Cargas e massas</h2>
+      <div class="ctl"><label>Força de corte no solo <output id="oF">60 N</output></label>
+        <input type="range" id="pF" min="0" max="400" step="5" value="60"></div>
+      <div class="ctl"><label>Massa da ferramenta (em P) <output id="oMt">0.25 kg</output></label>
+        <input type="range" id="pMt" min="0" max="2" step="0.05" value="0.25"></div>
+      <div class="ctl"><label>Massa do braço A→P <output id="oMa">0.60 kg</output></label>
+        <input type="range" id="pMa" min="0" max="3" step="0.05" value="0.6"></div>
+      <div class="ctl"><label>Massa do balancim <output id="oMr">0.30 kg</output></label>
+        <input type="range" id="pMr" min="0" max="2" step="0.05" value="0.3"></div>
+      <button class="btn primary" id="btnCopy">Copiar dimensões e resultados</button>
+      <div class="note">A reta útil é medida na borda do laço mais distante dos pivôs, com tolerância de retitude de 3 mm. Torque calculado por trabalho virtual: inércia das barras + gravidade + força de corte oposta ao movimento enquanto P está abaixo do solo.</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="viewbox">
+      <canvas id="cv" height="520"></canvas>
+      <div class="hud" id="hud"></div>
+      <div class="playbar">
+        <button class="btn" id="btnPlay">Pausar</button>
+        <input type="range" id="pTh" min="0" max="719" step="1" value="0" aria-label="Ângulo da manivela">
+        <span id="oTh">θ = 0°</span>
+      </div>
+    </div>
+
+    <div class="metrics" id="cards"></div>
+
+    <div class="chartbox panel">
+      <h2>Torque no eixo da manivela ao longo da volta</h2>
+      <canvas id="cvT" height="180"></canvas>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--curve)"></span>T total</span>
+        <span><span class="dot" style="background:var(--soil)"></span>parcela de corte</span>
+        <span><span class="dot" style="background:var(--tx3)"></span>zero</span>
+        <span id="legNow" style="color:var(--crank)">▲ posição atual</span>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+<script>
+"use strict";
+const N = 720, TWO_PI = Math.PI * 2, G = 9.81;
+const $ = id => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d");
+const cvT = $("cvT"), ctxT = cvT.getContext("2d");
+
+const prm = { a:65, d:242, c:203, r:242, k:2.6, branch:1, rpm:95, depth:25, F:60, mt:0.25, ma:0.6, mr:0.3 };
+const PRESET = { ...prm };
+
+let sol = null, idx = 0, playing = true, lastT = null;
+
+function solve() {
+  const { a, d, c, r, k, branch } = prm;
+  const A = new Array(N), B = new Array(N), P = new Array(N), ok = new Array(N).fill(false);
+  let Bp = null;
+  for (let i = 0; i < N; i++) {
+    const th = i * TWO_PI / N;
+    const ax = a * Math.cos(th), ay = a * Math.sin(th);
+    const vx = d - ax, vy = -ay;
+    const L = Math.hypot(vx, vy);
+    const x = (L * L + c * c - r * r) / (2 * L), h2 = c * c - x * x;
+    if (h2 < 0 || L < 1e-9) { Bp = null; continue; }
+    const h = Math.sqrt(h2), ux = vx / L, uy = vy / L;
+    const bx0 = ax + x * ux, by0 = ay + x * uy;
+    const c1 = [bx0 - h * uy, by0 + h * ux], c2 = [bx0 + h * uy, by0 - h * ux];
+    let Bi;
+    if (Bp) {
+      const d1 = (c1[0]-Bp[0])**2 + (c1[1]-Bp[1])**2, d2 = (c2[0]-Bp[0])**2 + (c2[1]-Bp[1])**2;
+      Bi = d1 < d2 ? c1 : c2;
+    } else Bi = (branch === 1) ? (c1[1] > c2[1] ? c1 : c2) : (c1[1] > c2[1] ? c2 : c1);
+    Bp = Bi;
+    A[i] = [ax, ay]; B[i] = Bi; P[i] = [ax + k * (Bi[0] - ax), ay + k * (Bi[1] - ay)];
+    ok[i] = true;
+  }
+  const nOk = ok.filter(Boolean).length;
+  const full = nOk === N;
+
+  // metricas geometricas (referencial: pivos em y=0, +y para baixo na tela)
+  let ymax = -1e9, ymin = 1e9, xmn = 1e9, xmx = -1e9;
+  for (let i = 0; i < N; i++) if (ok[i]) {
+    ymax = Math.max(ymax, P[i][1]); ymin = Math.min(ymin, P[i][1]);
+    xmn = Math.min(xmn, P[i][0]); xmx = Math.max(xmx, P[i][0]);
+  }
+  const tol = 3;
+  let fxmn = 1e9, fxmx = -1e9, nFlat = 0;
+  const isFlat = new Array(N).fill(false);
+  for (let i = 0; i < N; i++) if (ok[i] && P[i][1] > ymax - tol) {
+    isFlat[i] = true; nFlat++;
+    fxmn = Math.min(fxmn, P[i][0]); fxmx = Math.max(fxmx, P[i][0]);
+  }
+  const flatLen = nFlat ? fxmx - fxmn : 0;
+  const lift = nOk ? ymax - ymin : 0;
+
+  // angulo de transmissao
+  const mu = new Array(N).fill(NaN);
+  let muMin = 1e9;
+  for (let i = 0; i < N; i++) if (ok[i]) {
+    const u1x = B[i][0]-A[i][0], u1y = B[i][1]-A[i][1];
+    const u2x = B[i][0]-prm.d,   u2y = B[i][1];
+    const cosm = (u1x*u2x + u1y*u2y) / (Math.hypot(u1x,u1y)*Math.hypot(u2x,u2y));
+    let m = Math.acos(Math.min(1, Math.max(-1, cosm))) * 180/Math.PI;
+    if (m > 90) m = 180 - m;
+    mu[i] = m; muMin = Math.min(muMin, m);
+  }
+
+  // dinamica por trabalho virtual (omega constante)
+  const w = prm.rpm * TWO_PI / 60, dth = TWO_PI / N;
+  const ySoil = ymax - prm.depth;
+  const T = new Array(N).fill(NaN), Tcut = new Array(N).fill(NaN);
+  const vP = new Array(N).fill(NaN);
+  const Lap = prm.k * prm.c;
+  const Iarm = prm.ma * Lap * Lap / 12, Irock = prm.mr * prm.r * prm.r / 12;
+  const ang = (p, q) => Math.atan2(q[1]-p[1], q[0]-p[0]);
+  const wrap = x => { while (x > Math.PI) x -= TWO_PI; while (x < -Math.PI) x += TWO_PI; return x; };
+  for (let i = 0; i < N; i++) {
+    const ip = (i+1) % N, im = (i-1+N) % N;
+    if (!ok[i] || !ok[ip] || !ok[im]) continue;
+    const dd = (f) => [(f(ip)[0]-f(im)[0])/(2*dth), (f(ip)[1]-f(im)[1])/(2*dth)];
+    const d2 = (f) => [(f(ip)[0]-2*f(i)[0]+f(im)[0])/(dth*dth), (f(ip)[1]-2*f(i)[1]+f(im)[1])/(dth*dth)];
+    const cgArm  = j => [(A[j][0]+P[j][0])/2, (A[j][1]+P[j][1])/2];
+    const cgRock = j => [(prm.d+B[j][0])/2, B[j][1]/2];
+    const fP = j => P[j];
+    // mm -> m
+    const s = 1e-3;
+    const vPt = dd(fP).map(x=>x*w*s),  aPt = d2(fP).map(x=>x*w*w*s);
+    const vCa = dd(cgArm).map(x=>x*w*s), aCa = d2(cgArm).map(x=>x*w*w*s);
+    const vCr = dd(cgRock).map(x=>x*w*s), aCr = d2(cgRock).map(x=>x*w*w*s);
+    const phiA_p = ang(A[ip],P[ip]), phiA_m = ang(A[im],P[im]), phiA_0 = ang(A[i],P[i]);
+    const phiR_p = ang([prm.d,0],B[ip]), phiR_m = ang([prm.d,0],B[im]), phiR_0 = ang([prm.d,0],B[i]);
+    const wA = wrap(phiA_p-phiA_m)/(2*dth)*w, aA = (wrap(phiA_p-phiA_0)-wrap(phiA_0-phiA_m))/(dth*dth)*w*w;
+    const wR = wrap(phiR_p-phiR_m)/(2*dth)*w, aR = (wrap(phiR_p-phiR_0)-wrap(phiR_0-phiR_m))/(dth*dth)*w*w;
+    const Ia = Iarm*1e-6, Ir = Irock*1e-6; // kg*mm^2 -> kg*m^2? massas em kg, L em mm: I=m*L^2/12 [kg*mm^2] -> *1e-6
+    const KEdot = prm.mt*(aPt[0]*vPt[0]+aPt[1]*vPt[1])
+                + prm.ma*(aCa[0]*vCa[0]+aCa[1]*vCa[1]) + Ia*aA*wA
+                + prm.mr*(aCr[0]*vCr[0]+aCr[1]*vCr[1]) + Ir*aR*wR;
+    // +y para baixo: gravidade entrega potencia quando vy>0
+    const Pgrav = G*(prm.mt*vPt[1] + prm.ma*vCa[1] + prm.mr*vCr[1]);
+    const inSoil = P[i][1] > ySoil && prm.depth > 0;
+    const Pc = inSoil ? prm.F * Math.hypot(vPt[0], vPt[1]) : 0;
+    T[i] = (KEdot - Pgrav + Pc) / w;
+    Tcut[i] = Pc / w;
+    vP[i] = Math.hypot(vPt[0], vPt[1]);
+  }
+  let Tpk = 0, Tsum = 0, nT = 0, Ppk = 0;
+  let vFlatMin = 1e9, vFlatMax = 0;
+  for (let i = 0; i < N; i++) {
+    if (!isNaN(T[i])) { Tpk = Math.max(Tpk, Math.abs(T[i])); Tsum += T[i]*T[i]; nT++; Ppk = Math.max(Ppk, Math.abs(T[i])*w); }
+    if (isFlat[i] && !isNaN(vP[i])) { vFlatMin = Math.min(vFlatMin, vP[i]); vFlatMax = Math.max(vFlatMax, vP[i]); }
+  }
+  const Trms = nT ? Math.sqrt(Tsum/nT) : 0;
+  const links = [prm.a, prm.d, prm.c, prm.r].sort((x,y)=>x-y);
+  const grashof = links[0]+links[3] <= links[1]+links[2] && links[0] === Math.min(prm.a,prm.d,prm.c,prm.r) && prm.a === links[0];
+
+  sol = { A, B, P, ok, full, ymax, ymin, xmn, xmx, isFlat, flatLen, lift, mu, muMin,
+          T, Tcut, vP, Tpk, Trms, Ppk, ySoil, vFlatMin, vFlatMax, flatFrac: nFlat/N,
+          grashof: links[0]+links[3] <= links[1]+links[2], crankShortest: prm.a === links[0] };
+}
+
+function fmt(x, d=1) { return isFinite(x) ? x.toFixed(d) : "—"; }
+
+function drawScene() {
+  const W = cv.clientWidth, H = 520, dpr = window.devicePixelRatio || 1;
+  if (cv.width !== W*dpr) { cv.width = W*dpr; cv.height = H*dpr; }
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  const s = sol;
+  const soilBot = s.ymax + 60;
+  const bx0 = Math.min(s.xmn, -prm.a-20, 0) - 30, bx1 = Math.max(s.xmx, prm.d+20) + 30;
+  const by0 = Math.min(s.ymin, -prm.a) - 40, by1 = soilBot + 10;
+  const sc = Math.min((W-40)/(bx1-bx0), (H-40)/(by1-by0));
+  const ox = (W - (bx1-bx0)*sc)/2 - bx0*sc, oy = (H - (by1-by0)*sc)/2 - by0*sc;
+  const X = x => ox + x*sc, Y = y => oy + y*sc;
+
+  // grade 50 mm
+  ctx.strokeStyle = "#1b202a"; ctx.lineWidth = 1;
+  for (let gx = Math.ceil(bx0/50)*50; gx <= bx1; gx += 50) { ctx.beginPath(); ctx.moveTo(X(gx), 0); ctx.lineTo(X(gx), H); ctx.stroke(); }
+  for (let gy = Math.ceil(by0/50)*50; gy <= by1; gy += 50) { ctx.beginPath(); ctx.moveTo(0, Y(gy)); ctx.lineTo(W, Y(gy)); ctx.stroke(); }
+
+  // solo
+  if (prm.depth > 0) {
+    ctx.fillStyle = "rgba(160,128,80,0.20)";
+    ctx.fillRect(0, Y(s.ySoil), W, H - Y(s.ySoil));
+    ctx.strokeStyle = "#8b6f47"; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(0, Y(s.ySoil)); ctx.lineTo(W, Y(s.ySoil)); ctx.stroke();
+    ctx.fillStyle = "#a08050"; ctx.font = "11px 'IBM Plex Mono'";
+    ctx.fillText("solo", W - 46, Y(s.ySoil) + 15);
+  }
+
+  // chassi
+  ctx.strokeStyle = "#4a5160"; ctx.setLineDash([7,5]); ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(X(-prm.a-30), Y(0)); ctx.lineTo(X(prm.d+40), Y(0)); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // curva do acoplador
+  ctx.lineWidth = 2; ctx.strokeStyle = "#9d8df0"; ctx.beginPath();
+  let started = false;
+  for (let i = 0; i <= N; i++) {
+    const j = i % N;
+    if (!sol.ok[j]) { started = false; continue; }
+    const p = sol.P[j];
+    if (!started) { ctx.moveTo(X(p[0]), Y(p[1])); started = true; } else ctx.lineTo(X(p[0]), Y(p[1]));
+  }
+  ctx.stroke();
+  // destaque da reta util
+  ctx.lineWidth = 4; ctx.strokeStyle = "rgba(160,128,80,0.9)"; ctx.beginPath(); started = false;
+  for (let i = 0; i <= N; i++) {
+    const j = i % N;
+    if (!sol.ok[j] || !sol.isFlat[j]) { started = false; continue; }
+    const p = sol.P[j];
+    if (!started) { ctx.moveTo(X(p[0]), Y(p[1])); started = true; } else ctx.lineTo(X(p[0]), Y(p[1]));
+  }
+  ctx.stroke();
+
+  // pose atual
+  let i = idx;
+  if (!sol.ok[i]) { for (let t = 0; t < N; t++) if (sol.ok[(i+t)%N]) { i = (i+t)%N; break; } }
+  if (sol.ok[i]) {
+    const A = sol.A[i], B = sol.B[i], P = sol.P[i];
+    const link = (x1,y1,x2,y2,cl,wd) => { ctx.strokeStyle = cl; ctx.lineWidth = wd; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(X(x1), Y(y1)); ctx.lineTo(X(x2), Y(y2)); ctx.stroke(); };
+    link(0,0,A[0],A[1],"#e8734a",5);
+    link(A[0],A[1],P[0],P[1],"#2fa98c",4);
+    link(prm.d,0,B[0],B[1],"#5b8dd6",4);
+    const pin = (x,y,cl,rr) => { ctx.fillStyle = cl; ctx.beginPath(); ctx.arc(X(x),Y(y),rr,0,TWO_PI); ctx.fill(); };
+    ctx.fillStyle = "#171b22"; ctx.strokeStyle = "#9aa1ad"; ctx.lineWidth = 1.5;
+    [[0,0],[prm.d,0]].forEach(p => { ctx.beginPath(); ctx.arc(X(p[0]),Y(p[1]),6,0,TWO_PI); ctx.fill(); ctx.stroke(); });
+    pin(A[0],A[1],"#e8734a",4); pin(B[0],B[1],"#5b8dd6",4); pin(P[0],P[1],"#9d8df0",5);
+    ctx.fillStyle = "#9aa1ad"; ctx.font = "11px 'IBM Plex Mono'";
+    ctx.fillText("O2", X(0)-24, Y(0)-8); ctx.fillText("O4", X(prm.d)+10, Y(0)-8);
+    ctx.fillText("P", X(P[0])+9, Y(P[1])+4);
+    const th = i * 360 / N;
+    $("oTh").textContent = "θ = " + Math.round(th) + "°";
+    $("hud").innerHTML =
+      "θ <b>" + Math.round(th) + "°</b> · T <b>" + fmt(sol.T[i],1) + " N·m</b> · μ <b>" + fmt(sol.mu[i],0) + "°</b><br>" +
+      "vel. ferramenta <b>" + fmt(sol.vP[i],2) + " m/s</b>" + (sol.P[i][1] > sol.ySoil && prm.depth>0 ? " · <b style='color:#a08050'>no solo</b>" : "");
+  }
+  if (!sol.full) {
+    ctx.fillStyle = "#e8b64a"; ctx.font = "13px 'IBM Plex Sans'";
+    ctx.fillText("Atenção: a manivela não completa a volta com estas barras (mecanismo trava).", 16, H-14);
+  }
+}
+
+function drawChart() {
+  const W = cvT.clientWidth, H = 180, dpr = window.devicePixelRatio || 1;
+  if (cvT.width !== W*dpr) { cvT.width = W*dpr; cvT.height = H*dpr; }
+  ctxT.setTransform(dpr,0,0,dpr,0,0);
+  ctxT.clearRect(0,0,W,H);
+  const s = sol, pad = { l: 46, r: 8, t: 10, b: 20 };
+  let tmax = 1;
+  for (let i = 0; i < N; i++) if (!isNaN(s.T[i])) tmax = Math.max(tmax, Math.abs(s.T[i]));
+  tmax *= 1.1;
+  const X = i => pad.l + (W-pad.l-pad.r) * i / (N-1);
+  const Y = t => pad.t + (H-pad.t-pad.b) * (1 - (t+tmax)/(2*tmax));
+  ctxT.strokeStyle = "#2a303b"; ctxT.lineWidth = 1;
+  ctxT.strokeRect(pad.l, pad.t, W-pad.l-pad.r, H-pad.t-pad.b);
+  ctxT.beginPath(); ctxT.moveTo(pad.l, Y(0)); ctxT.lineTo(W-pad.r, Y(0));
+  ctxT.strokeStyle = "#6b7280"; ctxT.stroke();
+  ctxT.fillStyle = "#6b7280"; ctxT.font = "10px 'IBM Plex Mono'";
+  ctxT.fillText(fmt(tmax,0), 6, Y(tmax)+8); ctxT.fillText("0", 6, Y(0)+3); ctxT.fillText(fmt(-tmax,0), 6, Y(-tmax));
+  ctxT.fillText("0°", pad.l, H-6); ctxT.fillText("180°", X(N/2)-12, H-6); ctxT.fillText("360°", W-pad.r-30, H-6);
+  const plot = (arr, cl, wd) => { ctxT.strokeStyle = cl; ctxT.lineWidth = wd; ctxT.beginPath(); let st = false;
+    for (let i = 0; i < N; i++) { if (isNaN(arr[i])) { st = false; continue; }
+      if (!st) { ctxT.moveTo(X(i), Y(arr[i])); st = true; } else ctxT.lineTo(X(i), Y(arr[i])); }
+    ctxT.stroke(); };
+  plot(s.Tcut, "#a08050", 1.2);
+  plot(s.T, "#9d8df0", 1.8);
+  ctxT.strokeStyle = "#e8734a"; ctxT.lineWidth = 1.2;
+  ctxT.beginPath(); ctxT.moveTo(X(idx), pad.t); ctxT.lineTo(X(idx), H-pad.b); ctxT.stroke();
+}
+
+function drawCards() {
+  const s = sol, w = prm.rpm*TWO_PI/60;
+  const flatT = s.flatFrac * 60 / prm.rpm * 1000;
+  const cards = [
+    ["Reta útil no solo", fmt(s.flatLen,0), "mm (desvio ≤ 3 mm)"],
+    ["Subida no retorno", fmt(s.lift,0), "mm de folga"],
+    ["Torque de pico", fmt(s.Tpk,1), "N·m no eixo da manivela"],
+    ["Torque RMS", fmt(s.Trms,1), "N·m (térmico)"],
+    ["Potência de pico", fmt(s.Ppk,0), "W"],
+    ["Duração do golpe", fmt(flatT,0), "ms na reta (" + fmt(100*s.flatFrac,0) + "% da volta)"],
+    ["Vel. de corte", fmt(s.vFlatMin,2) + "–" + fmt(s.vFlatMax,2), "m/s na reta"],
+    ["Profundidade da máquina", fmt(s.ymax,0), "mm dos pivôs à reta"],
+  ];
+  $("cards").innerHTML = cards.map(c =>
+    `<div class="card"><div class="k">${c[0]}</div><div class="v">${c[1]}</div><div class="u">${c[2]}</div></div>`).join("");
+  $("stGrashof").textContent = s.grashof ? (s.crankShortest ? "manivela-balancim ✓" : "atende (manivela não é a menor)") : "não atende ✗";
+  $("stGrashof").className = s.grashof && s.crankShortest ? "ok" : (s.grashof ? "warn" : "bad");
+  $("stMu").textContent = fmt(s.muMin,0) + "°";
+  $("stMu").className = s.muMin >= 40 ? "ok" : (s.muMin >= 30 ? "warn" : "bad");
+  $("stAsm").textContent = s.full ? "volta completa ✓" : "trava ✗";
+  $("stAsm").className = s.full ? "ok" : "bad";
+}
+
+function refresh() { solve(); drawScene(); drawChart(); drawCards(); }
+
+const binds = [["pA","a","oA",v=>v],["pD","d","oD",v=>v],["pC","c","oC",v=>v],["pR","r","oR",v=>v],
+  ["pK","k","oK",v=>v],["pRpm","rpm","oRpm",v=>v+" rpm"],["pDepth","depth","oDepth",v=>v+" mm"],
+  ["pF","F","oF",v=>v+" N"],["pMt","mt","oMt",v=>v+" kg"],["pMa","ma","oMa",v=>v+" kg"],["pMr","mr","oMr",v=>v+" kg"]];
+binds.forEach(([id,key,out,f]) => {
+  $(id).addEventListener("input", e => { prm[key] = parseFloat(e.target.value); $(out).textContent = f(e.target.value); refresh(); });
+});
+$("pBranch").addEventListener("change", e => { prm.branch = parseInt(e.target.value); refresh(); });
+$("pTh").addEventListener("input", e => { idx = parseInt(e.target.value); playing = false; $("btnPlay").textContent = "Animar"; drawScene(); drawChart(); });
+$("btnPlay").addEventListener("click", () => { playing = !playing; $("btnPlay").textContent = playing ? "Pausar" : "Animar"; });
+$("btnPreset").addEventListener("click", () => {
+  Object.assign(prm, PRESET);
+  binds.forEach(([id,key,out,f]) => { $(id).value = PRESET[key]; $(out).textContent = f(PRESET[key]); });
+  $("pBranch").value = "1"; prm.branch = 1; refresh();
+});
+$("btnCopy").addEventListener("click", () => {
+  const s = sol;
+  const txt = `ARX-1 quatro barras — manivela a=${prm.a} mm | fixa d=${prm.d} | acoplador AB=${prm.c} | balancim=${prm.r} | AP=${(prm.k*prm.c).toFixed(0)} (k=${prm.k})
+reta util=${fmt(s.flatLen,0)} mm | subida=${fmt(s.lift,0)} mm | mu min=${fmt(s.muMin,0)} graus | ${prm.rpm} rpm
+T pico=${fmt(s.Tpk,1)} N.m | T RMS=${fmt(s.Trms,1)} N.m | P pico=${fmt(s.Ppk,0)} W | corte ${prm.F} N a ${fmt(s.vFlatMin,2)}-${fmt(s.vFlatMax,2)} m/s`;
+  navigator.clipboard && navigator.clipboard.writeText(txt);
+  $("btnCopy").textContent = "Copiado ✓";
+  setTimeout(() => $("btnCopy").textContent = "Copiar dimensões e resultados", 1500);
+});
+
+function loop(t) {
+  if (playing && sol) {
+    if (lastT !== null) {
+      const dt = Math.min(0.05, (t - lastT) / 1000);
+      const w = prm.rpm * TWO_PI / 60;
+      idx = (idx + Math.max(1, Math.round(w * dt * N / TWO_PI))) % N;
+      $("pTh").value = idx;
+      drawScene(); drawChart();
+    }
+    lastT = t;
+  } else lastT = t;
+  requestAnimationFrame(loop);
+}
+window.addEventListener("resize", () => { drawScene(); drawChart(); });
+refresh();
+requestAnimationFrame(loop);
+
+</script>
+</body>
+</html>
